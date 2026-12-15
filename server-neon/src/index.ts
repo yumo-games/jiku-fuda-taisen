@@ -48,7 +48,7 @@ export function playerKeyOf(req: express.Request): string {
 const app = express();
 app.use(express.json({ limit: "2mb" }));
 
-app.get("/healthz", async (_req, res) => {
+app.get("/healthz", async (_req: express.Request, res: express.Response) => {
   try {
     await db.execute(sql`select 1`);
     res.json({ ok: true });
@@ -57,7 +57,7 @@ app.get("/healthz", async (_req, res) => {
   }
 });
 
-app.post("/actions", async (req, res) => {
+app.post("/actions", async (req: express.Request, res: express.Response) => {
   const body = req.body as { action?: unknown; args?: unknown };
   const name = typeof body?.action === "string" ? body.action : "";
   const handler = handlers[name];
@@ -84,7 +84,7 @@ app.post("/actions", async (req, res) => {
 
 // 静的配信＋SPA フォールバック（PWA の start_url "." が開けるように）。
 app.use(express.static(PUBLIC_DIR, { maxAge: "1h", index: false }));
-app.get("*", (_req, res) => {
+app.get("*", (_req: express.Request, res: express.Response) => {
   res.sendFile(join(PUBLIC_DIR, "index.html"));
 });
 

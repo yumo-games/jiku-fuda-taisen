@@ -31,7 +31,7 @@ services:
     region: singapore
     # 公開用サーバーの置き場所（server-neon フォルダ）。
     rootDir: server-neon
-    buildCommand: npm install && npm run build
+    buildCommand: npm install --include=dev && npm run build
     startCommand: npm run start
     healthCheckPath: /healthz
     autoDeploy: true
