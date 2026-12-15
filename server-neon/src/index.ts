@@ -25,6 +25,19 @@
 //   自分のスマホで開くとき、最初に1回だけ
 //   https://（公開URL）/?admin=（ADMIN_TOKENの合言葉）
 //   の形で開くと、その端末が管理者として記録されます。
+//
+// ADMIN_TOKEN がサーバーに届かない事故の対策（2026-12-15 の不具合）:
+//   このサービスは Render の Blueprint 管理です。render.yaml に宣言
+//   されていない環境変数をダッシュボードで追加しただけでは、Blueprint
+//   の同期でサービス本体に行き渡らないことがありました（宣言済みの
+//   DATABASE_URL は届くのに、未宣言の ADMIN_TOKEN だけ届かず、合言葉が
+//   一致しない＝管理者になれない、という症状になりました）。そのため
+//   ADMIN_TOKEN は render.yaml に `sync: false` で宣言してあります
+//   （値はリポジトリに残らず、Render の画面で入れた値がそのまま
+//   サービスの環境変数になります。DATABASE_URL と同じ方式です）。
+//   あわせて、照合では両側の前後の空白を取り除き、起動ログに
+//   「読み込めたか・何文字か」だけを残します（合言葉そのものは
+//   ログに出しません）。届いていない場合は Logs で一目で分かります。
 
 import { sql } from "drizzle-orm";
 import express from "express";
@@ -37,9 +50,16 @@ import { handlers } from "./handlers.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = join(here, "..", "public");
 
+// 環境変数の合言葉は前後の空白を取り除いて読みます（ダッシュボードへ
+// 貼り付けたときに空白や改行が紛れても、照合が外れないように）。
+// 値そのものはログ・レスポンスのどこにも出しません。
+function adminTokenEnv(): string {
+  return (process.env.ADMIN_TOKEN ?? "").trim();
+}
+
 export function playerKeyOf(req: express.Request): string {
-  const token = req.header("x-player-token") ?? "";
-  const adminToken = process.env.ADMIN_TOKEN ?? "";
+  const token = (req.header("x-player-token") ?? "").trim();
+  const adminToken = adminTokenEnv();
   if (adminToken && token && token === adminToken) return "owner";
   if (/^[A-Za-z0-9_-]{8,80}$/.test(token)) return `device:${token}`;
   return "device:anonymous";
@@ -107,4 +127,14 @@ const port = Number(process.env.PORT ?? 3000);
 await ensureTables();
 app.listen(port, () => {
   console.log(`jikuzatsu-taisen server listening on :${port}`);
+  // 管理者の合言葉がこのプロセスに届いているかを、起動ログで
+  // 確認できるようにします（文字数だけ。合言葉そのものは出しません）。
+  // 「未設定です」と出る場合は、環境変数がサービス本体に行き渡って
+  // いません（render.yaml の宣言と Render の Environment を確認）。
+  const adminToken = adminTokenEnv();
+  if (adminToken) {
+    console.log(`管理者の合言葉（ADMIN_TOKEN）を読み込みました（${adminToken.length}文字）`);
+  } else {
+    console.log("管理者の合言葉（ADMIN_TOKEN）は未設定です（管理者付与は無効）");
+  }
 });
