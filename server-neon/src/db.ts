@@ -10,8 +10,13 @@
 // プール版で、Render のような外部サーバーからはプール版推奨です。
 
 import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
+// pg は CommonJS パッケージで、ESM から名前付きで Pool を読み込むと
+// Node が「export named 'Pool' が無い」という SyntaxError で起動時に
+// 落ちます。デフォルト読み込みしてから取り出してください。
+import pg from "pg";
 import * as schema from "./schema-pg.js";
+
+const { Pool } = pg;
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
