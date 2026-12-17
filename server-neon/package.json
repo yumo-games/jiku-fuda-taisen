@@ -1,1 +1,24 @@
-{"dependencies":{"@types/express":"4.17.21","@types/node":"22.10.2","@types/pg":"8.11.10","drizzle-orm":"0.45.2","express":"4.21.2","pg":"8.13.1","typescript":"5.6.3"},"description":"時空札伝 対戦 — Render + Neon 向け公開用サーバー（完成版）。画面の静的配信と /actions API（全アクション実装済み）を担い、保存先は Neon Postgres（DATABASE_URL）です。typescript と @types/* は、Render のビルドが NODE_ENV=production で devDependencies を入れない場合でも tsc と型定義が必ず揃うよう、あえて dependencies に置いています。","engines":{"node":">=20"},"name":"jikuzatsu-taisen-server","private":true,"scripts":{"build":"tsc -p tsconfig.json","db:init":"node dist/initDb.js","start":"node dist/index.js"},"type":"module","version":"1.0.0"}
+{
+    "dependencies": {
+        "@types/express": "4.17.21",
+        "@types/node": "22.10.2",
+        "@types/pg": "8.11.10",
+        "drizzle-orm": "0.45.2",
+        "express": "4.21.2",
+        "pg": "8.13.1",
+        "typescript": "5.6.3"
+    },
+    "description": "\u6642\u7a7a\u672d\u4f1d \u5bfe\u6226 \u2014 Render + Neon \u5411\u3051\u516c\u958b\u7528\u30b5\u30fc\u30d0\u30fc\uff08\u5b8c\u6210\u7248\uff09\u3002\u753b\u9762\u306e\u9759\u7684\u914d\u4fe1\u3068 /actions API\uff08\u5168\u30a2\u30af\u30b7\u30e7\u30f3\u5b9f\u88c5\u6e08\u307f\uff09\u3092\u62c5\u3044\u3001\u4fdd\u5b58\u5148\u306f Neon Postgres\uff08DATABASE_URL\uff09\u3067\u3059\u3002typescript \u3068 @types/* \u306f\u3001Render \u306e\u30d3\u30eb\u30c9\u304c NODE_ENV=production \u3067 devDependencies \u3092\u5165\u308c\u306a\u3044\u5834\u5408\u3067\u3082 tsc \u3068\u578b\u5b9a\u7fa9\u304c\u5fc5\u305a\u63c3\u3046\u3088\u3046\u3001\u3042\u3048\u3066 dependencies \u306b\u7f6e\u3044\u3066\u3044\u307e\u3059\u3002",
+    "engines": {
+        "node": ">=20"
+    },
+    "name": "jikuzatsu-taisen-server",
+    "private": true,
+    "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "db:init": "node dist/initDb.js",
+        "start": "node dist/index.js"
+    },
+    "type": "module",
+    "version": "1.0.0"
+}

@@ -34,8 +34,27 @@ CREATE TABLE IF NOT EXISTS player_profile (
   campaign_wins INTEGER NOT NULL DEFAULT 0,
   shards INTEGER NOT NULL DEFAULT 0,
   collection_seeded INTEGER NOT NULL DEFAULT 0,
+  showcase_seen_sig TEXT NOT NULL DEFAULT '',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- すでに公開済みのデータベース向けの追補（列が無ければ足します。
+-- 起動時に毎回流れるので、IF NOT EXISTS で安全に書いてあります）。
+ALTER TABLE player_profile ADD COLUMN IF NOT EXISTS showcase_seen_sig TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS gift_codes (
+  code TEXT PRIMARY KEY,
+  coins INTEGER NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'coins',
+  card_id TEXT,
+  used_by TEXT,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- すでに公開済みのデータベース向けの追補（HARUTO 専用コード用）。
+ALTER TABLE gift_codes ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'coins';
+ALTER TABLE gift_codes ADD COLUMN IF NOT EXISTS card_id TEXT;
 
 CREATE TABLE IF NOT EXISTS player_cards (
   player_key TEXT NOT NULL DEFAULT 'owner',

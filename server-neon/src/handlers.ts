@@ -17,7 +17,7 @@
 // createActionClient が期待する形）。
 
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "./db.js";
 import * as schema from "./schema-pg.js";
 import { GACHA_CATALOG, LEADER_ELEMENTS } from "./gachaCatalog.js";
@@ -91,6 +91,18 @@ const EXCHANGE_COST: Record<string, number> = { N: 10, R: 25, SR: 60, SSR: 150 }
 const CATALOG_MAP = new Map(GACHA_CATALOG.map((c) => [c.id, c]));
 const OWNER_KEY = "owner";
 
+// HARUTO (UR) はガチャのカタログには入れません（引けず、欠片交換も
+// できません）。ただし所持・デッキ編成ができるカードではあるので、
+// 所持一覧やデッキ検証はこの「所持可能」判定を通します。管理者の
+// 全カード付与には従来どおり2枚含まれ、専用プレゼントコードで
+// 1枚だけ渡せます。
+const HARUTO_CARD_ID = "haruto";
+const SPECIAL_OWNABLE_IDS: ReadonlySet<string> = new Set([HARUTO_CARD_ID]);
+
+function isOwnableCard(cardId: string): boolean {
+  return CATALOG_MAP.has(cardId) || SPECIAL_OWNABLE_IDS.has(cardId);
+}
+
 type ProfileRow = typeof schema.playerProfile.$inferSelect;
 
 function profileFields(prev: ProfileRow | undefined) {
@@ -101,6 +113,7 @@ function profileFields(prev: ProfileRow | undefined) {
     campaignRuns: prev?.campaignRuns ?? 0,
     campaignWins: prev?.campaignWins ?? 0,
     collectionSeeded: prev?.collectionSeeded ?? 0,
+    showcaseSeenSig: prev?.showcaseSeenSig ?? "",
   };
 }
 
@@ -118,6 +131,7 @@ async function saveProfile(
     campaignRuns: number;
     campaignWins: number;
     collectionSeeded: number;
+    showcaseSeenSig: string;
   },
 ): Promise<void> {
   await db
@@ -145,7 +159,7 @@ async function upsertCard(key: string, cardId: string, count: number): Promise<v
 
 function ownedList(rows: { cardId: string; count: number }[]): { cardId: string; count: number }[] {
   return rows
-    .filter((r) => CATALOG_MAP.has(r.cardId) && r.count > 0)
+    .filter((r) => isOwnableCard(r.cardId) && r.count > 0)
     .map((r) => ({ cardId: r.cardId, count: Math.min(2, r.count) }));
 }
 
@@ -276,7 +290,119 @@ export const handlers: Record<string, Handler> = {
       campaignBestStage: row?.campaignBestStage ?? 0,
       campaignRuns: row?.campaignRuns ?? 0,
       campaignWins: row?.campaignWins ?? 0,
+      showcaseSeenSig: row?.showcaseSeenSig ?? "",
     };
+  },
+
+  markShowcaseSeen: async (playerKey, args) => {
+    const sig = str(args.sig, 1, 2000, "紹介の署名");
+    const prev = await loadProfile(playerKey);
+    if ((prev?.showcaseSeenSig ?? "") !== sig) {
+      await saveProfile(playerKey, { ...profileFields(prev), showcaseSeenSig: sig });
+    }
+    return { ok: true as const };
+  },
+
+  issueGiftCode: async (playerKey, args) => {
+    if (playerKey !== OWNER_KEY) {
+      throw new Error("プレゼントコードの発行は管理者だけが使えます");
+    }
+    const coins = intIn(args.coins, 1, 100000, "コインの額");
+    for (let attempt = 0; attempt < 20; attempt++) {
+      let code = "";
+      for (let i = 0; i < 6; i++) {
+        code += PVP_CODE_CHARS[Math.floor(Math.random() * PVP_CODE_CHARS.length)];
+      }
+      const existing = await db.select().from(schema.giftCodes).where(eq(schema.giftCodes.code, code));
+      if (existing.length > 0) continue;
+      await db.insert(schema.giftCodes).values({ code, coins, kind: "coins" });
+      return { ok: true as const, code, coins };
+    }
+    throw new Error("コードを発行できませんでした。もう一度お試しください");
+  },
+
+  issueHarutoGiftCode: async (playerKey) => {
+    if (playerKey !== OWNER_KEY) {
+      throw new Error("プレゼントコードの発行は管理者だけが使えます");
+    }
+    // HARUTO の専用コードは、世界で1回だけ発行できます。
+    const prior = await db.select().from(schema.giftCodes).where(eq(schema.giftCodes.cardId, HARUTO_CARD_ID));
+    if (prior.length > 0) {
+      throw new Error("HARUTOのプレゼントコードはすでに発行されています（発行は1回だけです）");
+    }
+    for (let attempt = 0; attempt < 20; attempt++) {
+      let code = "";
+      for (let i = 0; i < 6; i++) {
+        code += PVP_CODE_CHARS[Math.floor(Math.random() * PVP_CODE_CHARS.length)];
+      }
+      const existing = await db.select().from(schema.giftCodes).where(eq(schema.giftCodes.code, code));
+      if (existing.length > 0) continue;
+      await db.insert(schema.giftCodes).values({ code, coins: 0, kind: "card", cardId: HARUTO_CARD_ID });
+      return { ok: true as const, code, cardId: HARUTO_CARD_ID };
+    }
+    throw new Error("コードを発行できませんでした。もう一度お試しください");
+  },
+
+  listGiftCodes: async (playerKey) => {
+    if (playerKey !== OWNER_KEY) {
+      throw new Error("プレゼントコードの一覧は管理者だけが見られます");
+    }
+    const rows = await db.select().from(schema.giftCodes).orderBy(desc(schema.giftCodes.createdAt));
+    return {
+      codes: rows.map((r) => ({
+        code: r.code,
+        coins: r.coins,
+        kind: r.kind,
+        cardId: r.cardId ?? null,
+        used: r.usedBy != null,
+        createdAt: r.createdAt.getTime(),
+      })),
+    };
+  },
+
+  redeemGiftCode: async (playerKey, args) => {
+    const code = str(args.code, 1, 12, "コード").trim().toUpperCase();
+    const rows = await db.select().from(schema.giftCodes).where(eq(schema.giftCodes.code, code));
+    const row = rows[0];
+    if (!row) throw new Error("そのコードは見つかりませんでした。入力を確認してください");
+    if (row.usedBy != null) throw new Error("このコードはもう使われています");
+    if (row.kind === "card") {
+      // HARUTO 専用コード: すでに持っている人は受け取れません
+      // （コードは未使用のまま残ります）。
+      const cardId = row.cardId ?? HARUTO_CARD_ID;
+      const cardRows = await loadOwnedRows(playerKey);
+      const current = cardRows.find((r) => r.cardId === cardId);
+      if ((current?.count ?? 0) >= 1) throw new Error("HARUTOはすでに持っています");
+      const claimedCard = await db
+        .update(schema.giftCodes)
+        .set({ usedBy: playerKey, usedAt: new Date() })
+        .where(and(eq(schema.giftCodes.code, code), isNull(schema.giftCodes.usedBy)))
+        .returning({ code: schema.giftCodes.code });
+      if (claimedCard.length === 0) throw new Error("このコードはもう使われています");
+      await upsertCard(playerKey, cardId, 1);
+      const prevCard = await loadProfile(playerKey);
+      return {
+        ok: true as const,
+        coinsGranted: 0,
+        coins: prevCard?.coins ?? 0,
+        kind: "card" as const,
+        cardId,
+        cardGranted: true,
+      };
+    }
+    // 未使用の間だけ確定させる条件付き更新で、二人が同時に入力しても
+    // 受け取れるのは先に確定した一人だけにします（元の実装と同じ）。
+    const claimed = await db
+      .update(schema.giftCodes)
+      .set({ usedBy: playerKey, usedAt: new Date() })
+      .where(and(eq(schema.giftCodes.code, code), isNull(schema.giftCodes.usedBy)))
+      .returning({ code: schema.giftCodes.code });
+    if (claimed.length === 0) throw new Error("このコードはもう使われています");
+    const prev = await loadProfile(playerKey);
+    const base = profileFields(prev);
+    const coins = base.coins + row.coins;
+    await saveProfile(playerKey, { ...base, coins });
+    return { ok: true as const, coinsGranted: row.coins, coins, kind: "coins" as const, cardId: null, cardGranted: false };
   },
 
   recordCampaignResult: async (playerKey, args) => {
@@ -290,7 +416,7 @@ export const handlers: Record<string, Handler> = {
       campaignRuns: (prev?.campaignRuns ?? 0) + 1,
       campaignWins: (prev?.campaignWins ?? 0) + stagesCleared,
     };
-    await saveProfile(playerKey, { ...next, shards: prev?.shards ?? 0, collectionSeeded: prev?.collectionSeeded ?? 0 });
+    await saveProfile(playerKey, { ...profileFields(prev), ...next });
     return { ok: true as const, coinsEarned, ...next };
   },
 
@@ -322,7 +448,7 @@ export const handlers: Record<string, Handler> = {
     }
     const merged = new Map<string, number>();
     for (const e of entries) {
-      if (!CATALOG_MAP.has(e.cardId)) continue;
+      if (!isOwnableCard(e.cardId)) continue;
       merged.set(e.cardId, Math.max(merged.get(e.cardId) ?? 0, Math.min(2, e.count)));
     }
     if (merged.size === 0) throw new Error("初期コレクションに有効なカードがありません");
@@ -345,6 +471,8 @@ export const handlers: Record<string, Handler> = {
     for (const c of GACHA_CATALOG) {
       await upsertCard(playerKey, c.id, 2);
     }
+    // HARUTO も管理者の調整用所持に2枚含めます（管理者は別枠）。
+    await upsertCard(playerKey, HARUTO_CARD_ID, 2);
     const prev = await loadProfile(playerKey);
     const base = profileFields(prev);
     await saveProfile(playerKey, { ...base, collectionSeeded: 1 });
@@ -456,7 +584,7 @@ export const handlers: Record<string, Handler> = {
     const cardRows = await loadOwnedRows(playerKey);
     const owned = new Map(cardRows.map((r) => [r.cardId, Math.min(2, Math.max(0, r.count))]));
     for (const [id, n] of counts) {
-      if (!CATALOG_MAP.has(id)) throw new Error("デッキに入れられないカードが含まれています");
+      if (!isOwnableCard(id)) throw new Error("デッキに入れられないカードが含まれています");
       if ((owned.get(id) ?? 0) < n) {
         throw new Error("所持していないカードが含まれています");
       }

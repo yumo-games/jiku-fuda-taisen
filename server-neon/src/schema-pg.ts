@@ -47,6 +47,9 @@ export const playerProfile = pgTable("player_profile", {
   campaignWins: integer("campaign_wins").notNull().default(0),
   shards: integer("shards").notNull().default(0),
   collectionSeeded: integer("collection_seeded").notNull().default(0),
+  // タイトル画面の新カード紹介を、その人がすでに開いた紹介内容の
+  // 署名（カードIDをカンマでつないだ文字列）。空文字は未見。
+  showcaseSeenSig: text("showcase_seen_sig").notNull().default(""),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -83,6 +86,21 @@ export const pvpRooms = pgTable("pvp_rooms", {
   guestLastSeen: bigint("guest_last_seen", { mode: "number" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// 管理者が発行したプレゼントコード（全体で1表）。1コードにつき
+// 1回だけ、最初に入力したプレイヤーが受け取れます。kind が
+// "coins" なら coins 分のコイン、"card" なら cardId のカード1枚
+// （世界に1枚だけの HARUTO 専用コード）です。
+// usedBy が null の間は未使用です。
+export const giftCodes = pgTable("gift_codes", {
+  code: text("code").primaryKey(),
+  coins: integer("coins").notNull(),
+  kind: text("kind", { enum: ["coins", "card"] }).notNull().default("coins"),
+  cardId: text("card_id"),
+  usedBy: text("used_by"),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // プレイヤー×リーダーごとのキャンペーン用デッキ。
