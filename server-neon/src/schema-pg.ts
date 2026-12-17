@@ -50,6 +50,11 @@ export const playerProfile = pgTable("player_profile", {
   // タイトル画面の新カード紹介を、その人がすでに開いた紹介内容の
   // 署名（カードIDをカンマでつないだ文字列）。空文字は未見。
   showcaseSeenSig: text("showcase_seen_sig").notNull().default(""),
+  // ドラフト戦の記録（最高連勝・終了した周回数・通算勝利数）。
+  // コインは勝った瞬間に recordDraftWin が付与するので、ここは記録だけ。
+  draftBestStreak: integer("draft_best_streak").notNull().default(0),
+  draftRuns: integer("draft_runs").notNull().default(0),
+  draftWins: integer("draft_wins").notNull().default(0),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

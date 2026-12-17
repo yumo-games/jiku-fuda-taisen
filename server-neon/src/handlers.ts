@@ -78,6 +78,15 @@ function campaignRunCoins(stagesCleared: number): number {
   for (let s = 1; s <= stagesCleared; s++) total += campaignStageCoins(s);
   return total;
 }
+
+// ドラフト戦のコイン: 1勝目50、勝つごとに倍々（50, 100, 200, 400, …）。
+// 勝った瞬間に付与するので、後で負けても取り戻しません。付与額の計算は
+// 連勝20で頭打ち（50 × 2^19）にして、不正な連勝値で残高が膨らまない
+// ようにします（元の actions.ts の draftWinCoins と同一）。
+function draftWinCoins(streak: number): number {
+  const s = Math.max(1, Math.min(20, Math.floor(streak)));
+  return 50 * 2 ** (s - 1);
+}
 const CAMPAIGN_DEFEAT_COINS = 10;
 
 const PACK_SIZE = 5;
@@ -114,6 +123,9 @@ function profileFields(prev: ProfileRow | undefined) {
     campaignWins: prev?.campaignWins ?? 0,
     collectionSeeded: prev?.collectionSeeded ?? 0,
     showcaseSeenSig: prev?.showcaseSeenSig ?? "",
+    draftBestStreak: prev?.draftBestStreak ?? 0,
+    draftRuns: prev?.draftRuns ?? 0,
+    draftWins: prev?.draftWins ?? 0,
   };
 }
 
@@ -132,6 +144,9 @@ async function saveProfile(
     campaignWins: number;
     collectionSeeded: number;
     showcaseSeenSig: string;
+    draftBestStreak: number;
+    draftRuns: number;
+    draftWins: number;
   },
 ): Promise<void> {
   await db
@@ -198,8 +213,12 @@ function assertDeckShape(deck: string[]): void {
 
 // ---------------- 対人戦ヘルパー ----------------
 
-const PVP_STALE_MS = 45_000;
+const PVP_STALE_MS = 180_000;
 const PVP_RANDOM_OPEN_MS = 10 * 60_000;
+// 部屋の復帰が効く期間: 対戦中はどちらかが1日以内に見えていれば、
+// 待機中は作ってから30分以内なら、同じ部屋に戻れる。
+const PVP_RESUME_PLAYING_MS = 24 * 60 * 60_000;
+const PVP_RESUME_WAITING_MS = 30 * 60_000;
 const PVP_CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 function makeRoomCode(): string {
@@ -291,6 +310,9 @@ export const handlers: Record<string, Handler> = {
       campaignRuns: row?.campaignRuns ?? 0,
       campaignWins: row?.campaignWins ?? 0,
       showcaseSeenSig: row?.showcaseSeenSig ?? "",
+      draftBestStreak: row?.draftBestStreak ?? 0,
+      draftRuns: row?.draftRuns ?? 0,
+      draftWins: row?.draftWins ?? 0,
     };
   },
 
@@ -418,6 +440,52 @@ export const handlers: Record<string, Handler> = {
     };
     await saveProfile(playerKey, { ...profileFields(prev), ...next });
     return { ok: true as const, coinsEarned, ...next };
+  },
+
+  // ドラフト戦で1勝した瞬間の記録: その勝ちのコインを即時付与し
+  // （1勝目50、以降倍々）、最高連勝と通算勝利を更新します。
+  // 付与したコインは、その後に負けても取り戻しません。
+  recordDraftWin: async (playerKey, args) => {
+    const streak = intIn(args.streak, 1, 100, "連勝数");
+    const prev = await loadProfile(playerKey);
+    const base = profileFields(prev);
+    const coinsEarned = draftWinCoins(streak);
+    const next = {
+      ...base,
+      coins: base.coins + coinsEarned,
+      draftBestStreak: Math.max(base.draftBestStreak, streak),
+      draftWins: base.draftWins + 1,
+    };
+    await saveProfile(playerKey, next);
+    return {
+      ok: true as const,
+      coinsEarned,
+      coins: next.coins,
+      draftBestStreak: next.draftBestStreak,
+      draftWins: next.draftWins,
+    };
+  },
+
+  // ドラフト戦の1周が終わったとき（敗北または任意終了）の記録:
+  // 終了した周回を1回数え、最高連勝を保ちます。コインは動きません
+  // （各勝ちの分は recordDraftWin がすでに付与済み）。対戦に一度も
+  // 入らず破棄された周回はクライアント側が呼ばないので数えません。
+  recordDraftRunEnd: async (playerKey, args) => {
+    const streak = intIn(args.streak, 0, 100, "連勝数");
+    const prev = await loadProfile(playerKey);
+    const base = profileFields(prev);
+    const next = {
+      ...base,
+      draftBestStreak: Math.max(base.draftBestStreak, streak),
+      draftRuns: base.draftRuns + 1,
+    };
+    await saveProfile(playerKey, next);
+    return {
+      ok: true as const,
+      draftBestStreak: next.draftBestStreak,
+      draftRuns: next.draftRuns,
+      draftWins: next.draftWins,
+    };
   },
 
   getCollection: async (playerKey) => {
@@ -737,6 +805,71 @@ export const handlers: Record<string, Handler> = {
       guestLeaderId: room.guestLeaderId ?? null,
       hostDeck: parseDeckJson(room.hostDeck),
       guestDeck: parseDeckJson(room.guestDeck),
+      stateJson: room.stateJson ?? null,
+      version: room.version,
+      myMulliganDone: (role === "host" ? room.hostMulligan : room.guestMulligan) === 1,
+      opponentMulliganDone: (role === "host" ? room.guestMulligan : room.hostMulligan) === 1,
+      opponentLastSeen: role === "host" ? (room.guestLastSeen ?? null) : room.hostLastSeen,
+      nowMs: now,
+    };
+  },
+
+  pvpFindMyRoom: async (_playerKey, args) => {
+    const clientToken = str(args.clientToken, 8, 80, "端末ID");
+    const now = Date.now();
+    const empty = {
+      found: false,
+      roomId: null,
+      status: null,
+      mode: null,
+      code: null,
+      isHost: false,
+      hasGuest: false,
+      hostLeaderId: null,
+      guestLeaderId: null,
+      stateJson: null,
+      version: 0,
+      myMulliganDone: false,
+      opponentMulliganDone: false,
+      opponentLastSeen: null,
+      nowMs: now,
+    };
+    const asHost = await db.select().from(schema.pvpRooms).where(eq(schema.pvpRooms.hostToken, clientToken));
+    const asGuest = await db.select().from(schema.pvpRooms).where(eq(schema.pvpRooms.guestToken, clientToken));
+    const candidates = [...asHost, ...asGuest]
+      .filter((r) => {
+        if (r.status === "playing") {
+          if (!r.stateJson) return false;
+          return now - Math.max(r.hostLastSeen, r.guestLastSeen ?? 0) < PVP_RESUME_PLAYING_MS;
+        }
+        if (r.status === "waiting") {
+          return now - r.createdAt.getTime() < PVP_RESUME_WAITING_MS;
+        }
+        return false;
+      })
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    const room = candidates[0];
+    if (!room) return empty;
+    const role = pvpRoleOf(room, clientToken);
+    if (!role) return empty;
+    if (role === "host" && room.hostLastSeen < now - 1000) {
+      await db.update(schema.pvpRooms).set({ hostLastSeen: now }).where(eq(schema.pvpRooms.id, room.id));
+      room.hostLastSeen = now;
+    }
+    if (role === "guest" && (room.guestLastSeen ?? 0) < now - 1000) {
+      await db.update(schema.pvpRooms).set({ guestLastSeen: now }).where(eq(schema.pvpRooms.id, room.id));
+      room.guestLastSeen = now;
+    }
+    return {
+      found: true,
+      roomId: room.id,
+      status: room.status,
+      mode: room.mode,
+      code: room.code,
+      isHost: role === "host",
+      hasGuest: !!room.guestToken,
+      hostLeaderId: room.hostLeaderId,
+      guestLeaderId: room.guestLeaderId ?? null,
       stateJson: room.stateJson ?? null,
       version: room.version,
       myMulliganDone: (role === "host" ? room.hostMulligan : room.guestMulligan) === 1,

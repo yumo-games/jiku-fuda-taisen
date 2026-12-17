@@ -35,12 +35,18 @@ CREATE TABLE IF NOT EXISTS player_profile (
   shards INTEGER NOT NULL DEFAULT 0,
   collection_seeded INTEGER NOT NULL DEFAULT 0,
   showcase_seen_sig TEXT NOT NULL DEFAULT '',
+  draft_best_streak INTEGER NOT NULL DEFAULT 0,
+  draft_runs INTEGER NOT NULL DEFAULT 0,
+  draft_wins INTEGER NOT NULL DEFAULT 0,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- すでに公開済みのデータベース向けの追補（列が無ければ足します。
 -- 起動時に毎回流れるので、IF NOT EXISTS で安全に書いてあります）。
 ALTER TABLE player_profile ADD COLUMN IF NOT EXISTS showcase_seen_sig TEXT NOT NULL DEFAULT '';
+ALTER TABLE player_profile ADD COLUMN IF NOT EXISTS draft_best_streak INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE player_profile ADD COLUMN IF NOT EXISTS draft_runs INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE player_profile ADD COLUMN IF NOT EXISTS draft_wins INTEGER NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS gift_codes (
   code TEXT PRIMARY KEY,
