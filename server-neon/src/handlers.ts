@@ -283,6 +283,29 @@ export const handlers: Record<string, Handler> = {
   },
 
   getDecks: async (playerKey) => {
+    // One-time-per-read migration from the retired campaign-only deck
+    // store: a campaign deck becomes the leader's shared deck only
+    // when that leader has no shared deck yet (an existing shared
+    // deck always wins, and rows are never rewritten or deleted).
+    const legacyRows = await db
+      .select()
+      .from(schema.playerCampaignDecks)
+      .where(eq(schema.playerCampaignDecks.playerKey, playerKey));
+    if (legacyRows.length > 0) {
+      const existing = await db
+        .select({ leaderId: schema.playerDecks.leaderId })
+        .from(schema.playerDecks)
+        .where(eq(schema.playerDecks.playerKey, playerKey));
+      const have = new Set(existing.map((r) => r.leaderId));
+      for (const row of legacyRows) {
+        if (have.has(row.leaderId)) continue;
+        await db
+          .insert(schema.playerDecks)
+          .values({ playerKey, leaderId: row.leaderId, cards: row.cards })
+          .onConflictDoNothing();
+        have.add(row.leaderId);
+      }
+    }
     const rows = await db.select().from(schema.playerDecks).where(eq(schema.playerDecks.playerKey, playerKey));
     return { decks: readDecks(rows) };
   },
@@ -291,6 +314,23 @@ export const handlers: Record<string, Handler> = {
     const leaderId = str(args.leaderId, 1, 40, "リーダー");
     const cards = cardIdList(args.cards, 24, "デッキ");
     assertDeckShape(cards);
+    // Decks are unified (versus, campaign and online versus share this
+    // one store) and built from owned cards only. Decks saved before
+    // this rule are never rewritten — they stay usable as stored.
+    const profile = await loadProfile(playerKey);
+    if ((profile?.collectionSeeded ?? 0) !== 1) {
+      throw new Error("コレクションの準備がまだ終わっていません。いったんトップ画面に戻ってからお試しください");
+    }
+    const counts = new Map<string, number>();
+    for (const id of cards) counts.set(id, (counts.get(id) ?? 0) + 1);
+    const cardRows = await loadOwnedRows(playerKey);
+    const owned = new Map(cardRows.map((r) => [r.cardId, Math.min(2, Math.max(0, r.count))]));
+    for (const [id, n] of counts) {
+      if (!isOwnableCard(id)) throw new Error("デッキに入れられないカードが含まれています");
+      if ((owned.get(id) ?? 0) < n) {
+        throw new Error("所持していないカードが含まれています");
+      }
+    }
     await db
       .insert(schema.playerDecks)
       .values({ playerKey, leaderId, cards: JSON.stringify(cards) })
@@ -629,42 +669,6 @@ export const handlers: Record<string, Handler> = {
     const nextShards = shards - cost;
     await saveProfile(playerKey, { ...profileFields(prev), shards: nextShards });
     return { ok: true as const, shards: nextShards, count: nextCount };
-  },
-
-  getCampaignDecks: async (playerKey) => {
-    const rows = await db
-      .select()
-      .from(schema.playerCampaignDecks)
-      .where(eq(schema.playerCampaignDecks.playerKey, playerKey));
-    return { decks: readDecks(rows) };
-  },
-
-  saveCampaignDeck: async (playerKey, args) => {
-    const leaderId = str(args.leaderId, 1, 40, "リーダー");
-    const cards = cardIdList(args.cards, 24, "デッキ");
-    assertDeckShape(cards);
-    const profile = await loadProfile(playerKey);
-    if ((profile?.collectionSeeded ?? 0) !== 1) {
-      throw new Error("コレクションの準備がまだ終わっていません。いったんトップ画面に戻ってからお試しください");
-    }
-    const counts = new Map<string, number>();
-    for (const id of cards) counts.set(id, (counts.get(id) ?? 0) + 1);
-    const cardRows = await loadOwnedRows(playerKey);
-    const owned = new Map(cardRows.map((r) => [r.cardId, Math.min(2, Math.max(0, r.count))]));
-    for (const [id, n] of counts) {
-      if (!isOwnableCard(id)) throw new Error("デッキに入れられないカードが含まれています");
-      if ((owned.get(id) ?? 0) < n) {
-        throw new Error("所持していないカードが含まれています");
-      }
-    }
-    await db
-      .insert(schema.playerCampaignDecks)
-      .values({ playerKey, leaderId, cards: JSON.stringify(cards) })
-      .onConflictDoUpdate({
-        target: [schema.playerCampaignDecks.playerKey, schema.playerCampaignDecks.leaderId],
-        set: { cards: JSON.stringify(cards), updatedAt: new Date() },
-      });
-    return { ok: true as const };
   },
 
   // ---------------- 対人戦（PvP） ----------------
