@@ -496,6 +496,12 @@ export const GACHA_CATALOG: GachaCardInfo[] = [
   { id: "ikenie", rarity: "R", element: "闇" },
   { id: "nemesis", rarity: "SSR", element: "無" },
   { id: "tenshoku", rarity: "SSR", element: "無" },
+  { id: "daidarabocchi", rarity: "R", element: "風" },
+  { id: "cyclops", rarity: "SR", element: "炎" },
+  { id: "nephilim", rarity: "SR", element: "光" },
+  { id: "muhon", rarity: "SR", element: "炎" },
+  { id: "yukidaruma", rarity: "SR", element: "水" },
+  { id: "suishou", rarity: "SR", element: "光" },
 ];
 
 // Each leader's element: leader packs weight this element up.
@@ -506,4 +512,8 @@ export const LEADER_ELEMENTS: Record<string, string> = {
   jashin: "闇",
   hatsumeika: "雷",
   ninja: "水",
+  // ターミネーター is a 無 leader with no native element: its leader
+  // pack weights the 無 cards (the ones no install can ever discount,
+  // and the 転職・結界・輪廻 family it plays at list price).
+  terminator: "無",
 };
