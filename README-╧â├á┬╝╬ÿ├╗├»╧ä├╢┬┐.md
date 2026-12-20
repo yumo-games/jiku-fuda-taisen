@@ -18,9 +18,9 @@ Render の1サービスで動きます。
 
 | ファイル | 中身 |
 |---|---|
-| `jiku-package-1-core.zip`（約0.6MB） | サーバー本体・`render.yaml`・画面の土台・手順書・家族向け案内 |
-| `jiku-package-2-images.zip`（約13.3MB） | カード絵などの画像（前半） |
-| `jiku-package-3-images.zip`（約13.0MB） | カード絵などの画像（後半） |
+| `jiku-package-1-core.zip`（約0.8MB） | サーバー本体・`render.yaml`・画面の土台・手順書・家族向け案内 |
+| `jiku-package-2-images.zip`（約20.9MB） | カード絵などの画像（前半） |
+| `jiku-package-3-images.zip`（約20.8MB） | カード絵などの画像（後半） |
 | `jiku-package-4-videos.zip`（約21.7MB） | カードの動画 |
 
 zip の中身はリポジトリのルートから見たフォルダ構成そのものです。
