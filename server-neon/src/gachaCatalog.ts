@@ -141,6 +141,7 @@ export const GACHA_CATALOG: GachaCardInfo[] = [
   { id: "kasha", rarity: "SR", element: "炎" },
   { id: "shinkirou", rarity: "SR", element: "水" },
   { id: "babbage", rarity: "SR", element: "雷" },
+  { id: "sabun_kikan", rarity: "SR", element: "無" },
   { id: "tell", rarity: "SR", element: "風" },
   { id: "iris", rarity: "R", element: "光" },
   { id: "thanatos", rarity: "SSR", element: "闇" },
