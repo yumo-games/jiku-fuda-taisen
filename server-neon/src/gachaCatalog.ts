@@ -516,6 +516,7 @@ export const GACHA_CATALOG: GachaCardInfo[] = [
   { id: "tyrfing", rarity: "SSR", element: "無" },
   { id: "ouroboros", rarity: "SSR", element: "無" },
   { id: "sanshu_no_jingi", rarity: "SR", element: "無" },
+  { id: "kyodaika", rarity: "SR", element: "無" },
   { id: "nopperabou", rarity: "R", element: "無" },
   { id: "meisou", rarity: "R", element: "無" },
   { id: "behemoth", rarity: "SR", element: "無" },
