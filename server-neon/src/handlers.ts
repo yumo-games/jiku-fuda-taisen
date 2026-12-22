@@ -312,7 +312,7 @@ export const handlers: Record<string, Handler> = {
 
   saveDeck: async (playerKey, args) => {
     const leaderId = str(args.leaderId, 1, 40, "リーダー");
-    const cards = cardIdList(args.cards, 24, "デッキ");
+    const cards = cardIdList(args.cards, 30, "デッキ");
     assertDeckShape(cards);
     // Decks are unified (versus, campaign and online versus share this
     // one store) and built from owned cards only. Decks saved before
@@ -677,7 +677,7 @@ export const handlers: Record<string, Handler> = {
     const clientToken = str(args.clientToken, 8, 80, "端末ID");
     const mode = oneOf(args.mode, ["code", "random"] as const, "部屋の種類");
     const leaderId = str(args.leaderId, 1, 40, "リーダー");
-    const deck = cardIdList(args.deck, 24, "デッキ");
+    const deck = cardIdList(args.deck, 30, "デッキ");
     assertDeckShape(deck);
     const now = Date.now();
     const mine = await db.select().from(schema.pvpRooms).where(eq(schema.pvpRooms.hostToken, clientToken));
@@ -710,7 +710,7 @@ export const handlers: Record<string, Handler> = {
     const clientToken = str(args.clientToken, 8, 80, "端末ID");
     const codeArg = str(args.code, 4, 10, "合言葉");
     const leaderId = str(args.leaderId, 1, 40, "リーダー");
-    const deck = cardIdList(args.deck, 24, "デッキ");
+    const deck = cardIdList(args.deck, 30, "デッキ");
     assertDeckShape(deck);
     const code = codeArg.trim().toUpperCase();
     const rows = await db.select().from(schema.pvpRooms).where(eq(schema.pvpRooms.code, code));
@@ -738,7 +738,7 @@ export const handlers: Record<string, Handler> = {
   pvpJoinRandom: async (_playerKey, args) => {
     const clientToken = str(args.clientToken, 8, 80, "端末ID");
     const leaderId = str(args.leaderId, 1, 40, "リーダー");
-    const deck = cardIdList(args.deck, 24, "デッキ");
+    const deck = cardIdList(args.deck, 30, "デッキ");
     assertDeckShape(deck);
     const now = Date.now();
     const rows = await db.select().from(schema.pvpRooms).where(eq(schema.pvpRooms.mode, "random"));
