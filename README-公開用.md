@@ -18,10 +18,10 @@ Render の1サービスで動きます。
 
 | ファイル | 中身 |
 |---|---|
-| `jiku-package-1-core.zip`（約0.9MB） | サーバー本体・`render.yaml`・画面の土台・手順書・家族向け案内 |
-| `jiku-package-2-images.zip`（約24.3MB） | カード絵などの画像（前半） |
-| `jiku-package-3-images.zip`（約24.2MB） | カード絵などの画像（後半） |
-| `jiku-package-4-videos.zip`（約22.8MB） | カードの動画 |
+| `jiku-package-1-core.zip`（約1.0MB） | サーバー本体・`render.yaml`・画面の土台・手順書・家族向け案内 |
+| `jiku-package-2-images.zip`（約23.1MB） | カード絵などの画像（前半） |
+| `jiku-package-3-images.zip`（約23.0MB） | カード絵などの画像（後半） |
+| `jiku-package-4-videos.zip`（約22.0MB） | カードの動画 |
 
 zip の中身はリポジトリのルートから見たフォルダ構成そのものです。
 GitHub 側では `workflow/extract-packages.yml`（自動展開ワークフロー）が
