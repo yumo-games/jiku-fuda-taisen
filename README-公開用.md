@@ -18,8 +18,8 @@ Render の1サービスで動きます。
 
 | ファイル | 中身 |
 |---|---|
-| `jiku-package-1-core.zip`（約1.6MB） | サーバー本体・`render.yaml`・画面の土台・手順書・家族向け案内 |
-| `jiku-package-2-images.zip`（約25.0MB） | カード絵などの画像（前半） |
+| `jiku-package-1-core.zip`（約8.7MB） | サーバー本体・`render.yaml`・画面の土台・手順書・家族向け案内・画像の一部（カード絵が増えて画像zip2つに収まらなくなったため、残りの画像はこのzipに入っています） |
+| `jiku-package-2-images.zip`（約24.9MB） | カード絵などの画像（前半） |
 | `jiku-package-3-images.zip`（約24.9MB） | カード絵などの画像（後半） |
 | `jiku-package-4-videos.zip`（約22.7MB） | カードの動画 |
 
